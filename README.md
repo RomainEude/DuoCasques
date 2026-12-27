@@ -1,5 +1,18 @@
 # DuoCasques
 
+**[Download DuoCasques.exe for Windows x64](https://github.com/RomainEude/DuoCasques/raw/refs/heads/main/downloads/v0.1.0/DuoCasques.exe)** · v0.1.0 · 19 KB
+
+Open the downloaded file on Windows 11 x64 with .NET Framework 4.8. No installer or compiler is needed. [Set up both headphones](#watch-together) once the app opens.
+
+This executable is unsigned. Keep Windows security protections enabled.
+
+<details>
+<summary>Verify the download (SHA-256)</summary>
+
+`88d107ee4763c66164d61a0c93de88889c87f278b1d96b41f3ab40e21b96f6d9`
+
+</details>
+
 Watch a movie on one Windows laptop with two pairs of Bluetooth headphones. DuoCasques plays a copy of the default output through a second playback device. It uses Windows WASAPI loopback, runs offline and needs no virtual audio driver.
 
 I made the first version for a flight with a friend. Both pairs could connect, but we had to choose which one would play the movie. That prototype knew the names of our headphones. This version lets you choose the second output.
@@ -8,13 +21,13 @@ I made the first version for a flight with a friend. Both pairs could connect, b
 
 *Windows build preview with sample headphone names.*
 
-## Build on Windows
+## Build from source (optional)
 
 You need Windows 11 x64, the .NET Framework 4.8 runtime and the 64-bit .NET Framework C# compiler. There are no NuGet dependencies.
 
 1. Choose **Code → Download ZIP** on GitHub and extract the archive.
 2. Open the extracted folder, review `build.cmd` and run it. You can also run the command below in Command Prompt from that folder.
-3. Open `DuoCasques.exe` in the same folder. It is a local, unsigned build. Keep your normal Windows security settings enabled.
+3. Open `DuoCasques.exe` in the same folder. This is your local build. Its file hash may differ from the published executable.
 
 ```bat
 "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:DuoCasques.exe DuoCasques.cs
