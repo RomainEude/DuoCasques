@@ -4,6 +4,10 @@ Watch a movie on one Windows laptop with two pairs of Bluetooth headphones. DuoC
 
 I made the first version for a flight with a friend. Both pairs could connect, but we had to choose which one would play the movie. That prototype knew the names of our headphones. This version lets you choose the second output.
 
+![DuoCasques showing the two playback outputs and delay control](preview.png)
+
+*Windows build preview with sample headphone names.*
+
 ## Build on Windows
 
 You need Windows 11 x64, the .NET Framework 4.8 runtime and the 64-bit .NET Framework C# compiler. There are no NuGet dependencies.
