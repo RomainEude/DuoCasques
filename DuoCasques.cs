@@ -45,7 +45,7 @@ sealed class Duo : Form {
         return b;
     }
 
-    public Duo() {
+    public Duo(bool preview=false) {
         Text="DuoCasques";
         Font=new Font("Segoe UI",16,GraphicsUnit.Pixel);
         BackColor=Color.FromArgb(247,250,252);
@@ -94,7 +94,7 @@ sealed class Duo : Form {
         };
         clock.Interval=120;
         clock.Tick+=delegate { UpdateState(); };
-        Shown+=delegate { Scan(); clock.Start(); };
+        if(!preview) Shown+=delegate { Scan(); clock.Start(); };
         FormClosing+=delegate { clock.Stop(); if(audio!=null) { audio.stop=true; worker.Join(900); } };
     }
 
