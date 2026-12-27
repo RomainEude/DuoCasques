@@ -1,2 +1,44 @@
 # DuoCasques
-Mirror Windows audio to a second pair of headphones with WASAPI. Stereo at 48 kHz, adjustable delay and a three-beep sync test.
+
+Watch a movie on one Windows laptop with two pairs of Bluetooth headphones. DuoCasques plays a copy of the default output through a second playback device. It uses Windows WASAPI loopback, runs offline and needs no virtual audio driver.
+
+I made the first version for a flight with a friend. Both pairs could connect, but we had to choose which one would play the movie. That prototype knew the names of our headphones. This version lets you choose the second output.
+
+## Build on Windows
+
+You need Windows 11 x64, the .NET Framework 4.8 runtime and the 64-bit .NET Framework C# compiler. There are no NuGet dependencies.
+
+1. Choose **Code → Download ZIP** on GitHub and extract the archive.
+2. Open the extracted folder, review `build.cmd` and run it. You can also run the command below in Command Prompt from that folder.
+3. Open `DuoCasques.exe` in the same folder. It is a local, unsigned build. Keep your normal Windows security settings enabled.
+
+```bat
+"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:DuoCasques.exe DuoCasques.cs
+```
+
+## Watch together
+
+1. Connect both pairs in Windows and set each to a comfortable volume. The volume controls are independent.
+2. In **Settings → System → Sound**, choose the first pair as the default output. Both outputs need **two channels at 48,000 Hz**. Leave the player on the Windows default.
+3. Open DuoCasques, select the other pair under **Also play through** and click **Start sharing**. Check the names carefully. Windows may also list speakers and monitors.
+4. Choose **Test both headphones**. Compare the three beeps with one earbud from each pair. The meter shows the audio sent by the app. Only the listeners can confirm playback.
+5. Keep the app open or minimized. **Stop sharing** or closing the window ends the copy.
+
+**Privacy:** Anything played on the default output can be heard on the second device, including notifications and calls. The app does not open a microphone, write audio to disk or use the network.
+
+## Getting the timing right
+
+Start at 0 ms. If the second pair plays **early**, increase its extra delay in 5 ms steps. If it plays **late**, stop sharing, swap the Windows default, click **Refresh** and select the other output. The adjustment adds up to 400 ms to the second device only.
+
+The displayed buffer is a software queue estimate. Bluetooth transmission, headphone processing and video playback each affect lip sync. If the two pairs agree but both lag behind the picture, adjust the player's audio offset.
+
+## Known limits
+
+- This is an early build. Your adapter and drivers must sustain two simultaneous audio streams. Reconnect both pairs and use **Refresh** if a device changes.
+- The Windows shared mix must be stereo, 48 kHz, 32-bit floating point internally. A 16-bit stereo device setting can still meet this condition. No sample-rate conversion is included.
+- Calls can switch Bluetooth headsets into hands-free mode. Close voice apps or choose a separate microphone if the sound changes.
+- Exclusive-mode playback or protected content may bypass loopback. A specific app routed to another output will not be mirrored.
+
+If reporting a problem, include your Windows version, both headphone models and which pair plays first. Omit serial numbers and personal device names.
+
+Built with help from ChatGPT. Source is published for inspection. No license has been selected.
