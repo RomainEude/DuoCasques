@@ -1,15 +1,15 @@
 # DuoCasques
 
-**[Download DuoCasques.exe for Windows x64](https://github.com/RomainEude/DuoCasques/raw/refs/heads/main/downloads/v0.1.0/DuoCasques.exe)** · v0.1.0 · 19 KB
+**[Download DuoCasques.exe for Windows x64](https://github.com/RomainEude/DuoCasques/raw/refs/heads/main/downloads/v0.2.0/DuoCasques.exe)** · v0.2.0 · 20.5 KiB
 
 Open the downloaded file on Windows 11 x64 with .NET Framework 4.8. No installer or compiler is needed. [Set up both headphones](#watch-together) once the app opens.
 
-This executable is unsigned. Keep Windows security protections enabled.
+This executable is unsigned. Windows Smart App Control may block it. Keep Windows security protections enabled.
 
 <details>
 <summary>Verify the download (SHA-256)</summary>
 
-`88d107ee4763c66164d61a0c93de88889c87f278b1d96b41f3ab40e21b96f6d9`
+`d1056cc3cbcacedd686f18f2527183699ed5b8c91633f1bcfbdd89345a8417e2`
 
 </details>
 
@@ -20,6 +20,22 @@ I made the first version for a flight with a friend. Both pairs could connect, b
 ![DuoCasques showing the two playback outputs and delay control](preview.png)
 
 *Windows build preview with sample headphone names.*
+
+## Stable mode in v0.2.0
+
+Stable mode starts automatically when you click **Start sharing**. Choose any compatible second output. You can use different headphone brands. Both outputs must support **48 kHz stereo**.
+
+The app targets 70 ms of buffered audio on the second output. If that buffer empties, it refills before restarting and raises the target in 20 ms steps up to 120 ms, subject to device capacity. This can reduce dropouts at the cost of extra delay. The actual queue can exceed the target. Bluetooth interference can still interrupt playback.
+
+The counters reset each time you start sharing.
+
+| Counter | What it measures |
+| --- | --- |
+| Source gaps | Discontinuities reported by Windows on the first output |
+| Refills | Times the second output ran out of queued audio and had to refill |
+| Resyncs | Times the app dropped excess queued audio to catch up |
+
+Zero counts cannot rule out wireless dropouts after Windows sends the audio to the headphones. If playback stutters, try each pair alone, then swap the default output and reconnect. If possible, try 5 GHz Wi-Fi instead of 2.4 GHz.
 
 ## Build from source (optional)
 
@@ -41,7 +57,7 @@ You need Windows 11 x64, the .NET Framework 4.8 runtime and the 64-bit .NET Fram
 4. Choose **Test both headphones**. Compare the three beeps with one earbud from each pair. The meter shows the audio sent by the app. Only the listeners can confirm playback.
 5. Keep the app open or minimized. **Stop sharing** or closing the window ends the copy.
 
-**Privacy:** Anything played on the default output can be heard on the second device, including notifications and calls. The app does not open a microphone, write audio to disk or use the network.
+**Privacy** — Anything played on the default output can be heard on the second device, including notifications and calls. The app does not open a microphone, write audio to disk or use the network.
 
 ## Getting the timing right
 

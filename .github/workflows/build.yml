@@ -2,7 +2,7 @@ name: Windows build
 on:
   push:
     branches: [main]
-    paths: ['DuoCasques.cs', 'build.cmd', 'tools/Preview.cs', '.github/workflows/build.yml']
+    paths: ['DuoCasques.cs', 'build.cmd', 'tools/*.cs', '.github/workflows/build.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +17,12 @@ jobs:
       - name: Compile DuoCasques
         shell: cmd
         run: call build.cmd
+      - name: Test adaptive buffering without audio hardware
+        shell: cmd
+        run: |
+          "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /main:BufferTests /out:BufferTests.exe DuoCasques.cs tools\BufferTests.cs
+          if errorlevel 1 exit /b 1
+          BufferTests.exe
       - name: Render preview with sample devices
         shell: cmd
         run: |

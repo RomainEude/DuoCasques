@@ -6,6 +6,9 @@ using System.Threading;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyVersion("0.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.2.0.0")]
+
 sealed class Output {
     public readonly string Name, Id;
     public Output(string name, string id) { Name=name; Id=id; }
@@ -46,7 +49,7 @@ sealed class Duo : Form {
     }
 
     public Duo(bool preview=false) {
-        Text="DuoCasques";
+        Text="DuoCasques 0.2.0";
         Font=new Font("Segoe UI",16,GraphicsUnit.Pixel);
         BackColor=Color.FromArgb(247,250,252);
         ForeColor=Ink;
@@ -76,8 +79,8 @@ sealed class Duo : Form {
         Controls.Add(track);
         level=new Panel { BackColor=Teal, Dock=DockStyle.Left, Width=0 };
         track.Controls.Add(level);
-        status=Caption("Ready",25,297,220,28,18,true,Teal);
-        detail=Caption("",250,297,330,28,14,false,Slate);
+        status=Caption("Ready",25,297,175,28,18,true,Teal);
+        detail=Caption("",202,297,378,28,14,false,Slate);
         detail.TextAlign=ContentAlignment.MiddleRight;
         note=Caption("Both listeners will hear all audio on the first output.",25,326,554,47,15,false,Ink);
         toggle=ActionButton("Start sharing",28,383,266,true);
@@ -139,9 +142,10 @@ sealed class Duo : Form {
             audio=null;
             return;
         }
-        status.Text=audio.active?"Sharing audio":"Connecting...";
+        status.Text=audio.active?"Sharing · Stable":"Connecting...";
         test.Enabled=audio.active && !audio.stop;
-        detail.Text=audio.active?"Buffer "+audio.queued+" ms    /    Underruns or resets "+audio.errors:"";
+        detail.Text=audio.active?audio.queued+" ms   /   Source gaps "+audio.sourceGaps+
+            "   /   Refills "+audio.refills+"   /   Resyncs "+audio.resyncs:"";
         level.Width=Math.Min(548,Math.Max(0,audio.level)*12);
         note.Text=audio.result==""?"Both listeners hear all sounds on the first output, including notifications.":audio.result;
     }
@@ -226,7 +230,8 @@ sealed class Stream48 : IDisposable {
             if(!fp || Marshal.ReadInt16(f,2)!=2 || Marshal.ReadInt32(f,4)!=48000 ||
                 Marshal.ReadInt16(f,12)!=8 || Marshal.ReadInt16(f,14)!=32)
                 throw new Exception("Set both outputs to 48 kHz stereo in Windows and close any voice calls.");
-            client.Initialize(0,loopback?0x20000u:0u,800000L,0,f,IntPtr.Zero);
+            // Request 200 ms of capacity. Only part of it is filled for playback.
+            client.Initialize(0,loopback?0x20000u:0u,2000000L,0,f,IntPtr.Zero);
         } finally { Marshal.FreeCoTaskMem(f); }
         client.Size(out capacity);
         id=loopback?typeof(Capture).GUID:typeof(Render).GUID;
@@ -248,13 +253,63 @@ sealed class Stream48 : IDisposable {
     }
 }
 
+// All counts below are stereo frames at 48 kHz. The optional user delay
+// stays in the ring buffer and is excluded from the feedback loop.
+sealed class StableBuffer {
+    const int FramesPerMs=48;
+    readonly int ceiling;
+    public int Goal { get; private set; }
+    double filtered, fraction;
+
+    public StableBuffer(int capacity) {
+        if(capacity<=0) throw new ArgumentOutOfRangeException("capacity");
+        ceiling=Math.Min(120*FramesPerMs,capacity);
+        Goal=Math.Min(70*FramesPerMs,ceiling);
+        ResetClock();
+    }
+
+    public void ResetClock() {
+        filtered=Goal;
+        fraction=0;
+    }
+
+    public void OnUnderrun() {
+        Goal=Math.Min(ceiling,Goal+20*FramesPerMs);
+        ResetClock();
+    }
+
+    public int SkipExcess(int pending,int padding) {
+        int excess=pending+padding-Goal;
+        if(pending<=0 || excess<=150*FramesPerMs) return 0;
+        ResetClock();
+        return Math.Min(pending,excess);
+    }
+
+    public int FramesToWrite(int pending,int padding) {
+        return Math.Max(0,Math.Min(Math.Min(ceiling-padding,30*FramesPerMs),pending));
+    }
+
+    public int Correction(int frames,int pending,int padding) {
+        // Smooth clock drift across packets. Limit the rate correction to 0.4%.
+        filtered+=(pending+padding-filtered)*Math.Min(1.0,frames/24000.0);
+        double rate=Math.Max(-0.004,Math.Min(0.004,(filtered-Goal)/240000.0));
+        fraction+=rate*frames;
+        int adjust=Math.Min(pending-frames,(int)fraction);
+        adjust=Math.Max(-frames/80,adjust);
+        fraction=Math.Max(-1.0,Math.Min(1.0,fraction-adjust));
+        return adjust;
+    }
+}
+
 sealed class Relay {
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref Value value);
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
     [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
+    [DllImport("avrt.dll",CharSet=CharSet.Unicode)] static extern IntPtr AvSetMmThreadCharacteristics(string task,ref uint index);
+    [DllImport("avrt.dll")] static extern bool AvRevertMmThreadCharacteristics(IntPtr handle);
     public volatile bool stop,active;
     public volatile string state="Connecting...", result="";
-    public volatile int delay,level,queued,errors;
+    public volatile int delay,level,queued,sourceGaps,refills,resyncs;
     public int test;
     static string Name(Endpoint dev) {
         Properties props;
@@ -311,8 +366,15 @@ sealed class Relay {
             using(Stream48 send=new Stream48(dest,false))
             using(Stream48 tone=new Stream48(main,false)) {
                 bool precision=timeBeginPeriod(1)==0;
-                try { Pump(cap,send,tone,devices,source); }
-                finally { if(precision) timeEndPeriod(1); }
+                IntPtr task=IntPtr.Zero;
+                try {
+                    uint index=0;
+                    task=AvSetMmThreadCharacteristics("Audio",ref index);
+                    Pump(cap,send,tone,devices,source);
+                } finally {
+                    if(task!=IntPtr.Zero) AvRevertMmThreadCharacteristics(task);
+                    if(precision) timeEndPeriod(1);
+                }
             }
         } catch(COMException ex) {
             state="Windows audio error "+ex.ErrorCode.ToString("X8")+". Check both devices and select Refresh.";
@@ -329,11 +391,12 @@ sealed class Relay {
     // same Windows mix and loopback path as audio from the movie player.
     void Pump(Stream48 cap,Stream48 send,Stream48 tone,Devices devices,string source) {
         const int R=65536, mask=R-1;
-        float[] ring=new float[2*R], block=new float[2*Math.Max(4800,cap.capacity)];
+        float[] ring=new float[2*R], block=new float[2*Math.Max(send.capacity,cap.capacity)];
         float[] toneData=new float[2*tone.capacity];
         int w=0, read=0, target=delay*48, time=-1, heard=0, last=Environment.TickCount;
-        bool started=false;
-        int lead=Math.Min(1920,tone.capacity);
+        bool started=false,seen=false;
+        var buffer=new StableBuffer(send.capacity);
+        int lead=Math.Min(4800,tone.capacity);
         tone.Write(toneData,lead);
         cap.client.Start(); tone.client.Start();
         active=true; state="Sharing audio";
@@ -369,10 +432,13 @@ sealed class Relay {
                 cap.input.GetBuffer(out ptr,out n,out flags,IntPtr.Zero,IntPtr.Zero);
                 if(n<=0) { cap.input.ReleaseBuffer(0); break; }
                 try {
+                    // WASAPI may mark the very first packet as discontinuous.
+                    if(seen && (flags&1)!=0) sourceGaps++;
+                    seen=true;
                     if((flags&2)!=0) Array.Clear(block,0,2*n);
                     else Marshal.Copy(ptr,block,0,2*n);
                 } finally { cap.input.ReleaseBuffer(n); }
-                if(w-read+n>=R) {read=w;errors++;}
+                if(w-read+n>=R) {read=w;resyncs++;buffer.ResetClock();}
                 for(int i=0;i<n;i++) {
                     int at=(w++&mask)*2;
                     ring[at]=block[2*i];ring[at+1]=block[2*i+1];
@@ -386,14 +452,18 @@ sealed class Relay {
             target=wanted;
             send.client.Padding(out pad);
             int pending=w-read-target;
-            // Correct slow clock drift by interpolating one stereo frame at a time.
-            if(pending+pad>3840) {read+=pending+pad-1440; pending=w-read-target;errors++;}
-            if(started && pad==0 && pending>0) errors++;
-            int frames=Math.Min(Math.Min(1440-pad,send.capacity-pad),pending);
+            // Stop once on starvation, then prime the device again before restarting.
+            if(started && pad==0) {
+                send.client.Stop();
+                started=false;
+                refills++;
+                buffer.OnUnderrun();
+            }
+            int skip=buffer.SkipExcess(pending,pad);
+            if(skip>0) {read+=skip;pending-=skip;resyncs++;}
+            int frames=buffer.FramesToWrite(pending,pad);
             if(frames>0) {
-                int adjust=frames>=240 && pending+pad>2100?1:0;
-                if(frames>=240 && pending+pad<790 && started) adjust=-1;
-                adjust=Math.Min(adjust,pending-frames);
+                int adjust=started?buffer.Correction(frames,pending,pad):0;
                 float high=0;
                 for(int i=0;i<frames;i++) {
                     double pos=i*(frames+adjust)/(double)frames;
@@ -402,7 +472,7 @@ sealed class Relay {
                     int ix=((read+a)&mask)*2,iy=((read+a+1)&mask)*2;
                     for(int ch=0;ch<2;ch++) {
                         float s=ring[ix+ch];
-                        if(frac>0) s+=(ring[iy+ch]-s)*frac;
+                        if(frac>0 && a+1<pending) s+=(ring[iy+ch]-s)*frac;
                         block[i*2+ch]=s;
                         high=Math.Max(high,Math.Abs(s));
                     }
@@ -411,9 +481,9 @@ sealed class Relay {
                 read+=frames+adjust;
                 if(time>=0 && high>0.001) heard+=frames;
                 level=Math.Max((int)(100*high),level-1);
-                if(!started&&pad+frames>=Math.Min(960,send.capacity)) {send.client.Start();started=true;}
-                queued=(w-read+pad+frames)/48;
+                if(!started && pad+frames>=buffer.Goal) {send.client.Start();started=true;}
             }
+            queued=(w-read+pad+frames)/48;
             Thread.Sleep(2);
         }
     }
